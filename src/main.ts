@@ -7,6 +7,7 @@ import { createLights, groundContacts, shadeContacts } from './scene/lights'
 import { createPlanet } from './scene/planet'
 import { createProps } from './scene/props'
 import { createSpace } from './scene/space'
+import { createHorizonCull } from './scene/visibility'
 import { bindMovement, createWalking } from './scene/walking'
 
 const canvas = document.querySelector('canvas')!
@@ -22,15 +23,16 @@ const planet = createPlanet()
 const props = createProps()
 const planetPivot = group(null, 'planetPivot')
 planetPivot.add(planet.root, props.root)
+const walk = createWalking(planetPivot, keeper, props.parts.colliders)
 shadeContacts(planet.parts.moon, props.root)
 shadeContacts(null, keeper.root)
 groundContacts(planet.parts.moon, props.root, [keeper.parts.legL, keeper.parts.legR])
 const set = createClaySet(planetPivot, keeper.root)
+const cull = createHorizonCull(props.root, planetPivot.quaternion)
 const space = createSpace()
 const lights = createLights(keeper.parts.wick, size.moon)
 const camera = createCamera(canvas, invalidate)
 scene.add(set.root, space.root, lights.root, camera.root)
-const walk = createWalking(planetPivot, keeper, props.parts.colliders)
 const input = bindMovement(canvas, () => camera.parts.yaw, invalidate)
 
 let pending = false,
@@ -66,9 +68,9 @@ function draw(time: number) {
   space.root.rotation.y = camera.parts.yaw
   const active = input.lengthSq() > 0 || walk.moving || following
   fitFrameBudget(dt, active)
+  cull(camera.root.position)
   renderer.render(scene, camera.root)
-  if (active) invalidate()
-  else previous = 0
+  invalidate()
 }
 function resize() {
   samples = elapsed = 0

@@ -18,6 +18,7 @@ const { createClayMaterial, createClaySet } = await load('materials')
 const { createLights, groundContacts, shadeContacts } = await load('lights')
 const { createWalking, turnDelta } = await load('walking')
 const { createCamera } = await load('camera')
+const { createHorizonCull } = await load('visibility')
 const { route } = await load('places')
 const { size, walking } = await vite.ssrLoadModule('/src/config.ts')
 await vite.close()
@@ -184,7 +185,10 @@ test('one circuit crosses both poles without flips, direction reversal or loss o
     if (i > 15) assert.ok(Math.abs(walk.state.speed - 0.9) < 0.001)
     if (i % 10 === 0) {
       child.root.updateMatrixWorld()
-      for (const { leg } of child.parts.feet) {
+      for (const {
+        foot: { leg },
+        planted,
+      } of walk.state.gait.feet) {
         const sole = leg.getObjectByName('Boot sole')
         const p = sole.geometry.attributes.position
         let gap = Infinity
@@ -196,7 +200,7 @@ test('one circuit crosses both poles without flips, direction reversal or loss o
             .applyQuaternion(inverse)
           gap = Math.min(gap, point.length() - getSurfaceHeight(point))
         }
-        assert.ok(Math.abs(gap) < 0.004)
+        assert.ok(planted ? Math.abs(gap) < 0.004 : gap >= -0.001, 'sole gap ' + gap)
       }
     }
   }
@@ -299,14 +303,14 @@ test('batching preserves the rig and fits the budget even with a full shadow pas
     armR: 'body',
     legL: keeper.root,
     legR: keeper.root,
-    pole: 'armL',
+    pole: keeper.parts.left.hand,
     lantern: 'pole',
   }
   for (const [name, parent] of Object.entries(parents)) {
     const joint = keeper.root.getObjectByName(name)
     assert.equal(joint, keeper.parts[name])
     assert.ok(joint.isGroup)
-    assert.equal(joint.parent, typeof parent === 'string' ? keeper.parts[parent] : parent)
+    assert.equal(joint.parent.id, (typeof parent === 'string' ? keeper.parts[parent] : parent).id)
   }
   assert.equal(lights.parts.flame.parent, keeper.parts.wick)
   let triangles = 0,
@@ -350,4 +354,45 @@ test('only natural surfaces switch finish, and the pond shares the procedural sk
       lights.parts.key.position.clone().sub(lights.parts.key.target.position).normalize(),
     ) < 1e-8,
   )
+})
+
+test('the rolling moon hides distant props and reveals them at their station', () => {
+  const planet = new Group(),
+    garden = createProps()
+  planet.add(garden.root)
+  const cull = createHorizonCull(garden.root, planet.quaternion)
+  const camera = new Vector3(0, 11, 6)
+  cull(camera)
+  assert.ok(garden.parts.house.visible)
+  assert.ok(!garden.parts.pool.visible)
+  planet.quaternion.setFromUnitVectors(garden.parts.pool.position.clone().normalize(), new Vector3(0, 1, 0))
+  cull(camera)
+  assert.ok(garden.parts.pool.visible)
+})
+
+test('idle breath, blink and nod keep the planted boots fixed after batching', () => {
+  const child = createCharacter(),
+    pivot = new Group()
+  const walk = createWalking(pivot, child, [])
+  createClaySet(pivot, child.root)
+  const { feet, body, head, pupils, left } = child.parts
+  const inputs = new Vector2()
+  const phase = walk.state.gait.phase
+  const initial = feet.map((foot) => foot.boot.getWorldPosition(new Vector3()))
+  let blink = false,
+    breath = false,
+    nod = false
+  for (let frame = 0; frame < 260; frame++) {
+    walk.update(1 / 60, inputs)
+    blink ||= pupils[0].scale.y < 0.1
+    breath ||= body.position.y > size.hip + 0.003
+    nod ||= head.rotation.x > 0.085
+    assert.equal(phase, walk.state.gait.phase)
+    feet.forEach((foot, i) =>
+      assert.ok(initial[i].distanceTo(foot.boot.getWorldPosition(new Vector3())) < 1e-8),
+    )
+  }
+  assert.ok(blink && breath && nod)
+  assert.ok(left.tube.parent === left.base)
+  assert.ok(child.parts.pole.parent === left.hand)
 })

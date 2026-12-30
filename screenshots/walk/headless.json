@@ -1,0 +1,19 @@
+{
+  "browser": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/161.0.8219.4 Safari/537.36",
+  "renderer": "ANGLE (Apple, ANGLE Metal Renderer: Apple M1, Unspecified Version)",
+  "glError": 0,
+  "viewport": [
+    390,
+    844
+  ],
+  "pixelRatio": 3,
+  "bufferWidths": [
+    780
+  ],
+  "drawnFrames": 300,
+  "elapsedMs": 4983.200000000001,
+  "fps": 60.00160539412425,
+  "medianFrameMs": 16.699999999999818,
+  "p95FrameMs": 16.700000000000728,
+  "maxTriangles": 125546
+}

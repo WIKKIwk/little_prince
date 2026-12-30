@@ -1,95 +1,77 @@
 import { color as c, keeperRadii as radii, size, lighting } from '../config'
-import { cord, createClayMaterial, group, halo, lump, profile, star, type Point } from './materials'
-import { Vector3, type Group } from 'three'
+import { clay, cord, createClayMaterial, group, halo, lump, profile, star, type Point } from './materials'
+import { Color, Vector3, type Group } from 'three'
+import { makeLimb, rings, sculptHood, surfaceDepth } from './sculpt'
 
 function makeHead(body: Group) {
   const head = group(body, 'head', [0, 0.52, 0.02])
   head.rotation.set(0.01, 0.13, -0.075)
-  const hood = group(head, 'hood')
+  const hood = sculptHood(head)
   head.scale.setScalar(size.head / 0.66)
-  const center = 0.35
-  lump(hood, 'Hood crown', c.hood, [0, center, -0.048], radii.hoodCrown, 32)
-  lump(hood, 'Rolled hood edge', c.seam, [0, 0.344, 0.122], radii.rolledHoodEdge, 32)
-  lump(hood, 'Velvet lining', c.lining, [0, 0.34, 0.16], radii.velvetLining, 28)
-  const rim: Point[] = []
-  for (let i = 0; i < 28; i++) {
-    const a = (i * Math.PI) / 14
-    rim.push([0.31 * Math.sin(a), 0.333 + 0.266 * Math.cos(a), 0.273])
-  }
-  cord(hood, 'Hood binding', c.coat, rim, radii.hoodBinding, 48, true, 9)
-  // Folded points sewn into the hood, one tipped over.
-  for (const side of [-1, 1]) {
-    const ear = group(hood, 'Hood fold', [side * 0.25, 0.6, -0.08])
-    ear.rotation.z = -side * (side < 0 ? 1.03 : 0.47)
-    lump(ear, 'Fold', c.hood, [0, 0.039, 0], radii.fold, 16)
-    lump(ear, 'Inset', c.seam, [0, 0.087, 0.06], radii.inset)
-  }
-  cord(
-    hood,
-    'Back seam',
-    c.seam,
-    [
-      [0, 0.69, -0.148],
-      [0, 0.55, -0.353],
-      [0, 0.34, -0.41],
-      [0, 0.22, -0.388],
-      [0, 0.12, -0.325],
-    ],
-    radii.backSeam,
-    18,
-  )
-  for (let i = 0; i < 32; i++) {
-    const a = (i * Math.PI) / 16
-    const stitch = lump(
-      hood,
-      'Hood running stitch',
-      c.patch,
-      [0.358 * Math.sin(a), 0.344 + 0.31 * Math.cos(a), 0.21],
-      radii.hoodRunningStitch,
-      7,
-    )
-    stitch.rotation.z = -a
-  }
   lump(
     head,
     'Face',
     createClayMaterial(c.skin, { relief: 0.155 }),
     [0, 0.319, 0.215],
     radii.face,
-    32,
+    44,
     0.92,
-    0.006,
-  )
+    0.003,
+  ).castShadow = false
+  // Each lock begins under the rim, broadens into a curl and tucks back
+  // against the forehead. Keep the whole clump in head space.
   for (let i = 0; i < 5; i++) {
-    const x = (i - 2) * 0.097
-    lump(
-      head,
-      'Chestnut fringe',
-      i % 2 ? c.hair : c.curl,
-      [x, 0.517 - x * x * 1.42, 0.345 - x * x * 1.09],
-      [0.073, 0.079 + (i === 1 ? 0.028 : 0), 0.039],
-      16,
-    ).rotation.z = 0.64 - i * 0.105
+    const x = (i - 2) * 0.105
+    const lock = group(head, 'Chestnut curl ' + (i + 1), [x, 0.528 - 1.02 * x * x, 0.353 - 1.19 * x * x])
+    lock.rotation.y = x * 2.05
+    lock.rotation.z = x * 1.13 + (i % 2 ? 0.25 : -0.13)
+    const spiral = rings(14, 14, (row, a) => {
+      const f = row / 13
+      const width = 0.071 * Math.sin(Math.PI * f) ** 0.56
+      const r = width * (1 + 0.11 * Math.sin(3 * a + f * 3))
+      const bend = f * f * (i === 1 ? 0.064 : 0.049)
+      return [
+        r * Math.cos(a) + bend - 0.013,
+        0.083 -
+          f * (i === 1 ? 0.18 : 0.158) +
+          0.025 * f ** 9 +
+          0.46 * bend * Math.cos(a) * Math.sin(f * Math.PI),
+        -0.089 + 0.144 * Math.sin(f * 1.76) + r * 0.86 * Math.sin(a),
+      ]
+    })
+    clay(lock, 'Rolled curl', spiral, i % 2 ? c.hair : c.curl, [0, 0, 0])
+    const depth = surfaceDepth(spiral)
+    const whorl: Point[] = []
+    for (let k = 0; k <= 10; k++) {
+      const t = k / 10,
+        r = 0.042 - 0.036 * t,
+        a = 1.89 - 5.85 * t
+      const sx = 0.012 + Math.cos(a) * r,
+        sy = -0.01 + Math.sin(a) * r
+      whorl.push([sx, sy, depth(sx, sy) - 0.003 - (k === 0 || k === 10 ? 0.012 : 0)])
+    }
+    cord(lock, 'Tucked spiral', i % 2 ? c.hair : c.curl, whorl, 0.012, 13)
   }
   const eyelids = group(head, 'eyelids', [0, 0.324, 0.403])
   for (const s of [-1, 1]) {
     const eye = group(eyelids, s > 0 ? 'lidL' : 'lidR', [s * 0.129, 0, -0.001])
     eye.rotation.y = s * 0.26
-    lump(eye, 'Drowsy eye', c.eye, [0, -0.007, 0], radii.drowsyEye)
-    lump(eye, 'Catchlight', c.cream, [-0.006, -0.005, 0.01], radii.catchlight, 8)
+    const pupil = group(eye, 'Pupil', [0, -0.003, 0.01])
+    lump(pupil, 'Drowsy eye', c.eye, [0, -0.007, 0], radii.drowsyEye, 16)
+    lump(pupil, 'Catchlight', c.cream, [-0.005, -0.007, 0.009], radii.catchlight, 8)
     cord(
       eye,
       'Half-closed lid',
       c.eye,
       [
-        [-0.048, 0.012, -0.005],
+        [-0.048, 0.012, 0.002],
         [-0.026, -0.002, 0.008],
-        [0, -0.006, 0.012],
+        [0, -0.004, 0.012],
         [0.026, -0.002, 0.008],
-        [0.048, 0.012, -0.005],
+        [0.048, 0.012, 0.002],
       ],
       radii.halfClosedLid,
-      7,
+      12,
     )
     const cheek = group(head, 'Blush', [s * 0.2, 0.262, 0.374])
     cheek.rotation.set(0.2, s * 0.47, 0)
@@ -106,7 +88,7 @@ function makeHead(body: Group) {
         [s * 0.163, 0.399, 0.387],
       ],
       radii.softBrow,
-      6,
+      10,
     )
   }
   lump(head, 'Button nose', c.nose, [0, 0.278, 0.418], radii.buttonNose, 16)
@@ -122,7 +104,7 @@ function makeHead(body: Group) {
       [0.048, 0.233, 0.409],
     ],
     radii.sleepySmile,
-    6,
+    12,
   )
   return { head, hood, eyelids }
 }
@@ -201,8 +183,8 @@ function makeCoat(body: Group) {
   }
   patch([-0.165, 0.072, 0.196], -0.57, c.mitten, 1)
   patch([0.145, 0.192, 0.181], 0.54, c.patch, 0.77)
-  patch([-0.104, 0.105, -0.218], -2.83, c.wool, 1.19)
-  lump(body, 'Scarf tail', c.wool, [-0.219, 0.25, -0.24], radii.scarfTail, 16, 0.57).rotation.z = -0.38
+  patch([0.104, 0.105, -0.218], 2.83, c.wool, 1.19)
+  lump(body, 'Scarf tail', c.wool, [-0.157, 0.25, -0.257], radii.scarfTail, 16, 0.57).rotation.z = -0.205
   for (const s of [-1, 1])
     lump(
       body,
@@ -216,126 +198,215 @@ function makeCoat(body: Group) {
 }
 
 function makeLeg(root: Group, side: number) {
-  const leg = group(root, side > 0 ? 'legL' : 'legR', [side * 0.132, size.hip, 0])
-  leg.rotation.y = side * 0.16
-  lump(leg, 'Trouser leg', c.deep, [0, -0.12, 0], radii.trouserLeg)
-  lump(leg, 'Boot shaft', c.boot, [0, -0.224, 0], radii.bootShaft, 16, 0.66)
-  lump(leg, 'Boot cuff', c.leather, [0, -0.15, 0], radii.bootCuff, 16, 0.64)
-  lump(leg, 'Boot toe', c.boot, [0, -0.296, 0.046], radii.bootToe, 18, 0.73)
-  const sole = lump(leg, 'Boot sole', c.sole, [0, -0.373, 0.048], radii.bootSole, 18, 0.55)
-  for (let i = 0; i < 2; i++)
+  const limb = makeLimb(root, 'leg', side, [side * 0.137, size.hip, 0])
+  const boot = limb.end
+  const leather = profile(
+    boot,
+    'Boot shaft',
+    c.boot,
+    [0, 0, 0],
+    [
+      [0.096, -0.075],
+      [0.105, -0.037],
+      [0.101, 0.031],
+      [0.106, 0.07],
+      [0.098, 0.083],
+      [0.078, 0.083],
+    ],
+    22,
+  )
+  leather.scale.z = 1.04
+  lump(boot, 'Turned leather cuff', c.leather, [0, 0.068, 0], radii.bootCuff, 18, 0.65)
+  lump(boot, 'Boot toe', c.boot, [0, -0.048, 0.045], radii.bootToe, 22, 0.72)
+  const sole = lump(boot, 'Boot sole', c.sole, [0, -0.109, 0.045], radii.bootSole, 22, 0.5, 0.008)
+  sole.castShadow = false
+  const bottom = sole.geometry.attributes.position
+  const footprint: Vector3[] = []
+  for (let i = 0; i < bottom.count; i++) {
+    if (bottom.getY(i) < -0.014) footprint.push(new Vector3().fromBufferAttribute(bottom, i).add(sole.position))
+  }
+  for (const side of [-1, 1]) {
     cord(
-      leg,
-      'Lace',
+      boot,
+      'Crossed lace',
       c.button,
       [
-        [-0.06, -0.2 - i * 0.036, 0.096 + i * 0.075],
-        [0, -0.198 - i * 0.035, 0.12 + i * 0.081],
-        [0.06, -0.2 - i * 0.036, 0.096 + i * 0.075],
+        [side * 0.061, 0.045, 0.099],
+        [side * 0.012, 0.024, 0.134],
+        [-side * 0.046, 0.009, 0.16],
       ],
       radii.lace,
       6,
     )
-  // Keep the lower sole samples in hip space before rigid details are batched.
-  const vertices = sole.geometry.getAttribute('position')
-  const footprint: Vector3[] = []
-  for (let i = 0; i < vertices.count; i++) {
-    if (vertices.getY(i) > 0) continue
-    const point = new Vector3()
-      .fromBufferAttribute(vertices, i)
-      .add(sole.position)
-      .applyQuaternion(leg.quaternion)
-    if (!footprint.some((v) => v.distanceToSquared(point) < 0.00004)) footprint.push(point)
   }
-  return { leg, footprint }
+  return { ...limb, leg: limb.base, boot, sole, footprint }
 }
 
 function makeArm(body: Group, side: number) {
-  const arm = group(body, side > 0 ? 'armL' : 'armR', [side * 0.197, size.shoulder - size.hip, 0])
-  arm.rotation.z = side * (side > 0 ? 1.32 : 0.4)
-  arm.rotation.x = side > 0 ? -0.23 : -0.34
-  lump(arm, 'Padded sleeve', c.coat, [0, -0.132, 0], radii.paddedSleeve, 18, 0.86)
-  lump(arm, 'Rolled cuff', c.seam, [0, -0.273, 0], radii.rolledCuff, 16, 0.74)
-  lump(arm, 'Mitten', c.mitten, [0, -0.372, 0], radii.mitten, 16)
-  lump(arm, 'Thumb', c.mitten, [-side * 0.058, -0.35, 0.065], radii.thumb)
-  return arm
+  const limb = makeLimb(body, 'arm', side, [side * 0.19, size.shoulder - size.hip, 0.025])
+  lump(limb.cuff!, 'Folded cuff', c.seam, [0, 0, 0], radii.rolledCuff, 18, 0.62)
+  const hand = group(limb.end, side > 0 ? 'handL' : 'handR')
+  if (side > 0) {
+    // A closed fleshy annulus around a vertical bore. Keep the inner wall
+    // cylindrical so even at full wrist rotation the staff has clear space.
+    const cross = [
+      [0.026, -0.055],
+      [0.032, -0.072],
+      [0.049, -0.081],
+      [0.071, -0.073],
+      [0.081, -0.064],
+      [0.087, -0.052],
+      [0.092, -0.036],
+      [0.095, -0.018],
+      [0.096, 0.003],
+      [0.094, 0.024],
+      [0.09, 0.041],
+      [0.082, 0.056],
+      [0.074, 0.066],
+      [0.064, 0.073],
+      [0.044, 0.076],
+      [0.031, 0.067],
+      [0.026, 0.054],
+      [0.026, -0.055],
+    ]
+    const grip = rings(32, cross.length, (j, a) => {
+      const [r, h] = cross[j]
+      a -= 0.06 * Math.sin(2 * a)
+      const soft = (r - 0.026) * (0.97 + 0.04 * Math.sin(a) + 0.96 * Math.max(0, -Math.cos(a)) ** 3)
+      return [(0.026 + soft) * Math.cos(a), h * 0.99 + 0.009 * Math.sin(a), -(0.026 + soft) * Math.sin(a)]
+    })
+    clay(hand, 'Curled mitten', grip, c.mitten, [0, 0, 0])
+    lump(hand, 'Wrapped thumb', c.mitten, [-0.023, 0.04, 0.076], radii.wrappedThumb, 18, 0.9).rotation.z = -0.37
+  } else {
+    const palm = rings(22, 15, (j, a) => {
+      const t = (1 - Math.cos((Math.PI * j) / 14)) * 0.5,
+        r = 0.086 * Math.sin(Math.PI * t) ** 0.47
+      return [Math.cos(a) * r + 0.037 * t * t, 0.083 - 0.206 * t, Math.sin(a) * r * 1.1 + 0.036 * t * t]
+    })
+    clay(hand, 'Relaxed mitten', palm, c.mitten, [0, 0, 0])
+    lump(hand, 'Thumb', c.mitten, [0.04, 0.003, 0.074], radii.thumb, 18, 0.88).rotation.x = -0.56
+  }
+  return { ...limb, hand }
 }
 
-function makeLantern(arm: Group) {
-  const pole = group(arm, 'pole', [0, -0.376, 0.044])
-  pole.quaternion.copy(arm.quaternion).invert()
-  pole.rotateZ(-0.12)
+function makeLantern(hand: Group) {
+  const pole = group(hand, 'pole')
+  // Split the straight section from the hook. The shaft stays exactly
+  // concentric with the mitten bore across its full height.
   cord(
     pole,
     'Hazel staff',
     c.wood,
     [
-      [0, -0.76, 0],
-      [-0.012, -0.23, 0],
-      [0, 0, 0],
-      [0.018, 0.37, 0],
-      [0, 0.94, 0],
-      [0.04, 1.101, 0],
-      [0.16, 1.167, 0],
-      [0.268, 1.128, 0],
-      [0.294, 1.057, 0],
+      [0, -size.staffBelowGrip - 0.004, 0],
+      [0, 0.86, 0],
     ],
     size.pole,
-    68,
+    3,
     false,
-    9,
+    16,
   )
-  for (const y of [-0.756, 0.91, 0.957]) lump(pole, 'Ferrule', c.brass, [0, y, 0], radii.ferrule, 12, 0.7)
-  const lantern = group(pole, 'lantern', [0.294, 1.057, 0])
-  lantern.rotation.z = 0.12
+  cord(
+    pole,
+    'Crook',
+    c.wood,
+    [
+      [0, 0.85, 0],
+      [0, 0.976, 0],
+      [0.042, 1.077, 0.007],
+      [0.136, 1.116, 0.028],
+      [0.233, 1.083, 0.061],
+      [0.27, 0.988, 0.083],
+    ],
+    size.pole,
+    30,
+    false,
+    12,
+  )
+  const tip = lump(pole, 'Ferrule', c.brass, [0, -size.staffBelowGrip, 0], radii.staffTip, 16, 0.82, 0)
+  for (const y of [0.84, 0.882]) lump(pole, 'Ferrule', c.brass, [0, y, 0], radii.ferrule, 12, 0.7)
+  const lantern = group(pole, 'lantern', [0.27, 0.988, 0.083])
   cord(
     lantern,
     'Hanger',
     c.brass,
     [
       [0, 0, 0],
-      [0, -0.178, 0],
+      [0, -0.163, 0],
     ],
     radii.hanger,
-    3,
+    2,
   )
-  lump(lantern, 'Brass cap', c.brass, [0, -0.164, 0], radii.brassCap, 12, 0.7)
-  const wick = group(lantern, 'wick', [0, -0.34, 0])
-  star(
-    wick,
-    'Star lantern',
-    createClayMaterial(c.gold, { emission: c.amber, glow: lighting.starEdge }),
-    [0, 0, 0],
-    size.lantern,
-    false,
-  )
-  star(
-    wick,
-    'Luminous center',
-    createClayMaterial(c.hot, { emission: c.light, glow: lighting.starEmission }),
-    [0, 0, 0.002],
-    size.lantern * 0.78,
-    false,
-  ).scale.z = 1.62
-  halo(wick, [0, 0, 0.11], size.halo)
-  return { pole, lantern, wick }
+  lump(lantern, 'Brass cap', c.brass, [0, -0.147, 0], radii.brassCap, 14, 0.7)
+  const wick = group(lantern, 'wick', [0, -0.328, 0])
+  const gold = createClayMaterial(c.gold, { emission: c.gold, glow: lighting.starEdge }).clone()
+  // Retain the star's amber edge even beside the point source. Build its
+  // luminous gradient into the single sculpt, with no overlapping cores.
+  gold.toneMapped = false
+  gold.onBeforeCompile = (shader) => {
+    shader.fragmentShader = shader.fragmentShader.replace(
+      '#include <opaque_fragment>',
+      `
+      outgoingLight = mix(diffuseColor.rgb, min(outgoingLight,vec3(1.,.72,.095)),.18);
+      #include <opaque_fragment>
+    `,
+    )
+  }
+  wick.rotation.y = 0.43
+  const lamp = star(wick, 'Star lantern', gold, [0, 0, 0], size.lantern, false)
+  const rgb = lamp.geometry.attributes.color,
+    p = lamp.geometry.attributes.position
+  const center = new Color(c.lanternCore),
+    edge = new Color(c.amber)
+  gold.color.set(c.white)
+  for (let i = 0; i < p.count; i++) {
+    const t = Math.min(1, Math.abs(p.getZ(i)) / (size.lantern * 0.29))
+    const col = edge.clone().lerp(center, t)
+    rgb.setXYZ(i, col.r, col.g, col.b)
+  }
+  lamp.castShadow = false
+  halo(wick, [0, 0, 0], size.halo)
+  return { pole, lantern, wick, tip, lamp }
 }
 
 export function createCharacter() {
   const root = group(null, 'Evening keeper')
-  // The local sculpt is 1.6 units to the crown, excluding the folded hood tips.
-  root.scale.setScalar(size.child / 1.6)
   const body = group(root, 'body', [0, size.hip, 0])
   makeCoat(body)
   const { head, hood, eyelids } = makeHead(body)
+  const pupils = eyelids.children.map((lid) => lid.getObjectByName('Pupil')!)
   const feet = [makeLeg(root, 1), makeLeg(root, -1)]
   const [legL, legR] = feet.map((foot) => foot.leg)
-  const armL = makeArm(body, 1),
-    armR = makeArm(body, -1)
-  const { pole, lantern, wick } = makeLantern(armL)
+  const left = makeArm(body, 1),
+    right = makeArm(body, -1)
+  const props = makeLantern(left.hand)
   return {
     root,
-    parts: { feet, body, head, eyelids, armL, armR, legL, legR, hood, pole, lantern, wick },
+    parts: {
+      feet,
+      body,
+      head,
+      eyelids,
+      pupils,
+      armL: left.base,
+      armR: right.base,
+      left,
+      right,
+      legL,
+      legR,
+      hood,
+      elbowL: left.hinge,
+      elbowR: right.hinge,
+      wristL: left.end,
+      wristR: right.end,
+      handL: left.hand,
+      handR: right.hand,
+      kneeL: feet[0].hinge,
+      kneeR: feet[1].hinge,
+      ankleL: feet[0].boot,
+      ankleR: feet[1].boot,
+      ...props,
+    },
     update(_time: number, _delta: number) {},
   }
 }

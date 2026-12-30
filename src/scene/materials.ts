@@ -33,11 +33,11 @@ export function randomSource(seed: number) {
 // Tileable height field. Each fingertip leaves only a partial set of ridges.
 function fingerprints(n: number) {
   const random = randomSource(228)
-  const height = Float32Array.from({ length: n * n }, () => random() * 0.12)
+  const height = Float32Array.from({ length: n * n }, () => random() * 0.022)
   const index = (x: number, y: number) => ((y + n) % n) * n + ((x + n) % n)
-  for (let k = 0; k < 630; k++) {
-    const print = k < 18
-    const r = Math.ceil(print ? 56 + random() * 60 : 2 + random() * 10)
+  for (let k = 0; k < 195; k++) {
+    const print = k < 7
+    const r = Math.ceil(print ? 44 + random() * 23 : 5 + random() * 14)
     const cx = Math.floor(random() * n),
       cy = Math.floor(random() * n)
     const a = random() * Math.PI,
@@ -48,8 +48,11 @@ function fingerprints(n: number) {
         const u = (c * x - s * y) / r,
           v = (s * x + c * y) / r
         const falloff = Math.max(0, 1 - u * u - v * v) ** 2
-        const d = Math.hypot(u + 0.53 + v * v * 0.23, v * 0.74)
-        height[index(cx + x, cy + y)] += falloff * (print ? 0.36 * Math.sin(d * r * 0.89) : -0.68)
+        // Distort the ridge flow and break off each print before it crosses another.
+        const d = Math.hypot(u + 0.84 + v * v * 0.27, v * 0.78 + 0.05 * Math.sin(5 * u))
+        const phase = d * r * 0.72 + 1.3 * Math.sin(4 * v + 3 * u)
+        const weight = falloff * Math.max(0, Math.min(1, (d - 0.34) * 4))
+        height[index(cx + x, cy + y)] += print ? 0.126 * weight * Math.sin(phase) : -0.29 * falloff
       }
   }
   const data = new Uint8Array(n * n * 4)
@@ -266,6 +269,7 @@ export function halo(parent: Object3D, at: Point, span: number) {
       data.set([255, 255, 255, 255 * f ** 3], (y * n + x) * 4)
     }
   const map = new DataTexture(data, n, n)
+  map.magFilter = map.minFilter = LinearFilter
   map.needsUpdate = true
   const glow = new Sprite(
     new SpriteMaterial({
@@ -290,7 +294,13 @@ export function batchClay(parent: Object3D) {
     if (child instanceof Group) batchClay(child)
     if (!(child instanceof Mesh) || !(child.material instanceof MeshStandardMaterial)) continue
     const mat = child.material
-    if (mat.transparent || mat.emissiveIntensity || mat.normalScale.x !== defaultRelief) continue
+    if (
+      child.userData.deforms ||
+      mat.transparent ||
+      mat.emissiveIntensity ||
+      mat.normalScale.x !== defaultRelief
+    )
+      continue
     const key = String(child.castShadow)
     if (!batches.has(key)) batches.set(key, [])
     batches.get(key)!.push(child)

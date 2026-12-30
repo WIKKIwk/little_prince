@@ -1,0 +1,41 @@
+{
+  "frames": 5170,
+  "circuit": {
+    "verifiedCompleteCycles": 85,
+    "frames": 3900,
+    "meters": 58.3787827711689,
+    "cycles": 85.85115113406593,
+    "footPlants": [
+      87,
+      86
+    ],
+    "staffPlants": 87,
+    "bothAir": 0
+  },
+  "maxDrift": 2.360446488567893e-14,
+  "maxGap": 0.00015003761764553758,
+  "minFoot": 0.000011105041878067823,
+  "minTip": 0.0002614703746957048,
+  "maxLift": 0.07873053543186614,
+  "minGap": {
+    "shaft inside grip": 0.00484384143333539,
+    "pole to coat": 0.2048704395153817,
+    "pole to hood": 0.05336909654538641,
+    "star to hood": 0.3011218065151842,
+    "star to coat": 0.4403713797643486,
+    "star to staff": 0.07990351803261724,
+    "star to hook": 0.05641712723592407,
+    "shaft to sleeve": 0.023472196056512618,
+    "hand 0 to coat": 0.12274893930265207,
+    "hand 0 to scarf": 0.46938476500108045,
+    "hands to hood": 0.011155129864992064,
+    "hands to lantern": 0.2160346996519108,
+    "hand 1 to coat": 0.015877908536932495,
+    "hand 1 to scarf": 0.053785292596547685,
+    "free hand to staff": 0.8330676471786799
+  },
+  "bothAir": 0,
+  "maxStep": 0.08665030725439242,
+  "minPitch": -0.7236988647918439,
+  "maxPitch": 0.14208044549128176
+}

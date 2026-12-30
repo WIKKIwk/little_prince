@@ -1,6 +1,7 @@
-import { Group, Matrix4, Vector3 } from 'three'
+import { surfaceDepth } from './sculpt'
+import { BoxGeometry, BufferAttribute, BufferGeometry, Color, Group, Matrix4, Vector3 } from 'three'
 import { color as c, setColor as p, size, trail as t } from '../config'
-import { cord, group, lump, profile, randomSource, type Point } from './materials'
+import { clay, cord, group, lump, profile, randomSource, type Point } from './materials'
 import { createWater, glint } from './optics'
 import { getSurfaceHeight, surfaceNormal, supportHeight } from './planet'
 import type { Collider } from './walking'
@@ -263,17 +264,86 @@ function laundry(root: Group) {
     const quilt = group(line, 'Patched blanket ' + (i + 2), [i * 0.742, 1.225 + 0.069 * i * i, 0])
     quilt.rotation.z = i * 0.174
     const length = i === 0 ? 0.841 : 0.656
-    lump(quilt, 'Quilt', t.quilts[i + 1], [0, -length * 0.5, 0], [0.306, length * 0.5, 0.041], 18, 0.27, 0.025)
+    // One continuous sheet doubles over the line. The two hanging panels
+    // share a rounded fold and separate slightly towards the loose hem.
+    const cols = 16
+    const rows = [1, 0.937, 0.905, 0.82, 0.7, 0.6, 0.5, 0.4, 0.3, 0.16, 0.02]
+    const sections = rows
+      .map((v) => [v, -1, 0])
+      .concat(
+        [
+          [0, -0.72, 0.019],
+          [0, 0, 0.027],
+          [0, 0.72, 0.019],
+        ],
+        rows
+          .slice()
+          .reverse()
+          .map((v) => [v, 1, 0]),
+      )
+    const positions: number[] = [],
+      uv: number[] = [],
+      index: number[] = [],
+      colors: number[] = []
+    function drape(u: number, v: number, side: number, roll = 0): Point {
+      const sag = 0.051 * (u * u - 0.53)
+      const billow = 0.052 * Math.sin(6 * u + i + 0.8 * v) + 0.022 * Math.sin(11 * u - i + 0.4 * v)
+      return [
+        0.303 * u * (1 - 0.037 * v) + 0.021 * i * v * v,
+        0.019 + roll - v * length + sag * (0.5 + v) + 0.017 * v * Math.cos(4 * u + i),
+        side * (0.026 + 0.021 * v) + billow * v ** 0.54 + 0.047 * v * v,
+      ]
+    }
+    const paint = new Color(t.quilts[i + 1])
+    const trim = new Color(c.cream)
+    sections.forEach(([v, side, roll], j) => {
+      for (let k = 0; k <= cols; k++) {
+        const u = (2 * k) / cols - 1
+        positions.push(...drape(u, v, side, roll))
+        uv.push(k / cols, j / sections.length)
+        colors.push(...(v === 0.905 || v === 0.937 ? trim : paint).toArray())
+        const a = j * (cols + 1) + k
+        if (j && k) index.push(a - cols - 2, a, a - cols - 1, a - cols - 2, a - 1, a)
+      }
+    })
+    const geo = new BufferGeometry()
+    for (const [name, data, n] of [
+      ['position', positions, 3],
+      ['uv', uv, 2],
+      ['color', colors, 3],
+    ] as const)
+      geo.setAttribute(name, new BufferAttribute(new Float32Array(data), n))
+    geo.setIndex(index)
+    geo.computeVertexNormals()
+    clay(quilt, 'Folded blanket', geo, c.white, [0, 0, 0])
     for (const s of [-1, 1]) {
       lump(quilt, 'Clothespin', t.plank, [s * 0.216, 0.023, 0], [0.023, 0.078, 0.048], 9, 0.47).rotation.z =
         s * 0.115
-      lump(quilt, 'Rolled hem', c.cream, [0, -length + 0.064, s * 0.036], [0.289, 0.021, 0.009], 10, 0.45)
-      const square = group(quilt, 'Patch', [i * 0.073, -length * 0.443, s * 0.042])
-      square.rotation.z = 0.21 + i * 0.347
-      lump(square, 'Contrast wool', t.quilts[(i + 2) % 3], [0, 0, 0], [0.126, 0.114, 0.013], 12, 0.42)
+      const depth = surfaceDepth(geo, s)
+      const patch = clay(
+        quilt,
+        'Contrast wool',
+        new BoxGeometry(0.23, 0.201, 0.014, 9, 5, 1),
+        t.quilts[(i + 2) % 3],
+        [0, 0, 0],
+      )
+      const p = patch.geometry.attributes.position
+      const place = (x: number, y: number, z: number): Point => {
+        const [px, py] = drape((x + i * 0.07) / 0.303, 0.46 - (y - 0.21 * x) / length, s)
+        return [px, py, depth(px, py) + z + s * 0.005]
+      }
+      for (let k = 0; k < p.count; k++) {
+        const x = p.getX(k),
+          y = p.getY(k)
+        const corner = Math.abs(x) > 0.11 && Math.abs(y) > 0.094
+        p.setXYZ(k, ...place(x * (corner ? 0.89 : 1), y * (corner ? 0.88 : 1), p.getZ(k)))
+      }
+      patch.castShadow = false
+      patch.geometry.computeVertexNormals()
+      patch.geometry.computeBoundingSphere()
       for (const edge of [-1, 1])
         for (const x of [-0.064, 0, 0.064])
-          lump(square, 'Darning', c.cream, [x, edge * 0.09, s * 0.014], [0.018, 0.005, 0.004], 6)
+          lump(quilt, 'Darning', c.cream, place(x, edge * 0.075, s * 0.011), [0.018, 0.005, 0.005], 6)
     }
   }
   return line

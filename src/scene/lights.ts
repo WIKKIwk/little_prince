@@ -155,10 +155,11 @@ export function groundContacts(moon: Mesh, garden: Object3D, legs: [Object3D, Ob
   const contacts = groundMask(garden)
   const boots = legs.map((leg) => {
     const sole = leg.getObjectByName('Boot sole')!
+    const boot = sole.parent!
     sole.updateMatrix()
     const fromLeg = sole.matrix.clone().invert()
     const local = new Matrix4()
-    return { local, update: () => local.copy(leg.matrixWorld).invert().premultiply(fromLeg) }
+    return { local, update: () => local.copy(boot.matrixWorld).invert().premultiply(fromLeg) }
   })
   moon.onBeforeRender = () => {
     for (const boot of boots) boot.update()
@@ -170,7 +171,7 @@ export function groundContacts(moon: Mesh, garden: Object3D, legs: [Object3D, Ob
     shader.uniforms.contacts = { value: contacts }
     shader.uniforms.soleL = { value: boots[0].local }
     shader.uniforms.soleR = { value: boots[1].local }
-    const varying = 'varying vec3 onMoon; varying vec2 bootL, bootR;\n'
+    const varying = 'varying vec3 onMoon; varying vec3 bootL, bootR;\n'
     shader.vertexShader =
       varying +
       'uniform mat4 soleL, soleR;\n' +
@@ -180,17 +181,17 @@ export function groundContacts(moon: Mesh, garden: Object3D, legs: [Object3D, Ob
         #include <begin_vertex>
         onMoon=position;
         vec4 groundPoint=modelMatrix*vec4(position,1.);
-        bootL=(soleL*groundPoint).xz;
-        bootR=(soleR*groundPoint).xz;
+        bootL=(soleL*groundPoint).xyz;
+        bootR=(soleR*groundPoint).xyz;
       `,
       )
     shader.fragmentShader =
       varying +
       `
       uniform sampler2D contacts;
-      float contact(vec2 xy) {
-        vec2 d=xy/vec2(${keeperRadii.bootSole[0]},${keeperRadii.bootSole[2]});
-        return 1.-smoothstep(.26,2.25,dot(d,d));
+      float contact(vec3 xyz) {
+        vec2 d=xyz.xz/vec2(${keeperRadii.bootSole[0]},${keeperRadii.bootSole[2]});
+        return (1.-smoothstep(.26,2.25,dot(d,d)))*smoothstep(-.15,-.035,xyz.y);
       }
     ` +
       shader.fragmentShader.replace(

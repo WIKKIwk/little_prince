@@ -1,10 +1,10 @@
 import { Quaternion, Vector2, Vector3, type Group } from 'three'
 import { size, walking as tune } from '../config'
-import { getSurfaceHeight } from './planet'
+import { createGait } from './gait'
 import type { createCharacter } from './character'
 
 export type Collider = { center: Vector3; radius: number }
-const up = new Vector3(0, 1, 0)
+
 export function turnDelta(to: number, from: number) {
   return Math.atan2(Math.sin(to - from), Math.cos(to - from))
 }
@@ -19,46 +19,12 @@ export function createWalking(
     outward = new Vector2()
   const axis = new Vector3(),
     center = new Vector3(),
-    sample = new Vector3()
-  const roll = new Quaternion(),
-    inverse = new Quaternion()
-  const { feet, pole, armL, body } = keeper.parts
-  const grip = pole.position.clone()
-  const tip = new Vector3(0, -0.779, 0)
-    .applyQuaternion(pole.quaternion)
-    .add(grip)
-    .applyQuaternion(armL.quaternion)
-    .add(armL.position)
-    .add(body.position)
-  const slide = new Vector3(0, 1, 0).applyQuaternion(pole.quaternion)
-  // The keeper faces local +Z. Start facing up the trail, away from the lens.
-  const state = { speed: 0, heading: Math.PI, bearing: Math.PI }
-  // Invert the current roll to query the local moon directly under each contact.
-  function ground(x: number, z: number) {
-    let y = size.moon
-    for (let i = 0; i < 3; i++) {
-      sample.set(x, y, z).applyQuaternion(inverse)
-      const r = getSurfaceHeight(sample)
-      y = Math.sqrt(r * r - x * x - z * z)
-    }
-    return y
-  }
+    roll = new Quaternion()
+  const gait = createGait(keeper, planetPivot.quaternion)
+  const state = { speed: 0, heading: Math.PI, bearing: Math.PI, gait: gait.state }
   function settle() {
-    inverse.copy(planetPivot.quaternion).invert()
-    const h = ground(0, 0),
-      s = Math.sin(state.heading),
-      c = Math.cos(state.heading)
-    keeper.root.position.set(0, h, 0)
-    keeper.root.quaternion.setFromAxisAngle(up, state.heading)
-    const under = (x: number, z: number) => ground(c * x + s * z, c * z - s * x) - h
-    for (const { leg, footprint } of feet) {
-      let support = -Infinity
-      for (const point of footprint) {
-        support = Math.max(support, under(leg.position.x + point.x, point.z) - point.y)
-      }
-      leg.position.y = support - 0.002
-    }
-    pole.position.copy(grip).addScaledVector(slide, (under(tip.x, tip.z) - tip.y - 0.006) / Math.cos(0.12))
+    gait.pose(0, 0, state.heading, true)
+    keeper.root.updateMatrixWorld(true)
   }
 
   // Resolve circles in the tangent plane using arc distance. Retain tangential
@@ -95,13 +61,14 @@ export function createWalking(
       state.bearing = Math.atan2(step.x, step.y)
     }
     state.heading += turnDelta(state.bearing, state.heading) * (1 - Math.exp(-tune.turn * dt))
+    gait.pose(dt, travel, state.heading)
   }
   settle()
   function update(delta: number, input: Vector2) {
     if (delta <= 0) return
-    const steps = Math.ceil(delta * 60)
+    // Leave headroom for rounding of 16.67 ms browser timestamps.
+    const steps = Math.ceil(delta / 0.017)
     for (let i = 0; i < steps; i++) advance(delta / steps, input)
-    settle()
   }
   return {
     state,
